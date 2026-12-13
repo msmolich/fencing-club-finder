@@ -1,5 +1,7 @@
 # Fencing Club & NCAA Program Finder
 
+**Live Demo:** https://fencing-club-finder.onrender.com/
+
 Full-stack geospatial web application and REST API unifying **NCAA collegiate fencing programs (Divisions 1–3)** and **North Carolina fencing clubs** into a single searchable SQLite-backed directory with Haversine proximity search and Docker support.
 
 ![Fencing Club & NCAA Program Finder Demo](docs/app_demo.jpg)
@@ -37,7 +39,4 @@ docker run -p 8000:8000 fencing-club-finder
 ```bash
 python -m unittest discover -s tests
 ```
-
-## Deployment
-This repository includes a production `Dockerfile` ready for one-click container deployment on Render, Railway, or Fly.io.
 
