@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fencing Club &amp; NCAA Program Finder</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; height: 100vh; color: #1e293b; }
+    #sidebar { width: 340px; background: #f8fafc; border-right: 1px solid #e2e8f0; display: flex; flex-direction: column; padding: 16px; gap: 12px; overflow-y: auto; }
+    h1 { font-size: 1.15rem; color: #0f172a; }
+    label { font-size: 0.8rem; font-weight: 600; color: #475569; display: block; margin-bottom: 4px; }
+    select, input { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; background: #fff; }
+    .row { display: flex; gap: 8px; }
+    button { padding: 9px 12px; border: none; border-radius: 6px; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #e2e8f0; color: #334155; }
+    #count-badge { font-size: 0.85rem; color: #475569; font-weight: 600; }
+    #club-list { display: flex; flex-direction: column; gap: 8px; }
+    .club-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; cursor: pointer; transition: border-color 0.15s; }
+    .club-card:hover { border-color: #2563eb; }
+    .club-title { font-weight: 600; font-size: 0.92rem; }
+    .club-meta { font-size: 0.8rem; color: #64748b; margin-top: 3px; }
+    .pill { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; margin-top: 4px; }
+    .pill.ncaa { background: #dbeafe; color: #1e40af; }
+    .pill.nc_club { background: #dcfce7; color: #166534; }
+    #map { flex: 1; height: 100vh; }
+    #error-msg { color: #b91c1c; font-size: 0.82rem; display: none; }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>Fencing Club &amp; NCAA Finder</h1>
+    <div>
+      <label for="category">Directory</label>
+      <select id="category">
+        <option value="all">All (NCAA + NC Clubs)</option>
+        <option value="ncaa">NCAA Programs</option>
+        <option value="nc_club">NC Fencing Clubs</option>
+      </select>
+    </div>
+    <div>
+      <label for="sub_category">Division / Region</label>
+      <select id="sub_category">
+        <option value="all">All Divisions &amp; Regions</option>
+        <option value="Division 1">NCAA Division 1</option>
+        <option value="Division 2">NCAA Division 2</option>
+        <option value="Division 3">NCAA Division 3</option>
+        <option value="Mountain">NC Mountain</option>
+        <option value="Piedmont">NC Piedmont</option>
+        <option value="Coastal">NC Coastal</option>
+      </select>
+    </div>
+    <div>
+      <label for="search">Search by Name or Address</label>
+      <input id="search" type="text" placeholder="e.g., UNC, Durham, Academy..." />
+    </div>
+    <div class="row">
+      <div style="flex: 2;">
+        <label for="location">Near City / ZIP</label>
+        <input id="location" type="text" placeholder="27514 or Raleigh" />
+      </div>
+      <div style="flex: 1;">
+        <label for="radius">Radius (mi)</label>
+        <input id="radius" type="number" value="50" min="5" max="3000" />
+      </div>
+    </div>
+    <div class="row">
+      <button id="apply-btn" style="flex: 1;">Search</button>
+      <button id="reset-btn" class="secondary">Reset</button>
+    </div>
+    <div id="error-msg"></div>
+    <div id="count-badge">Loading clubs...</div>
+    <div id="club-list"></div>
+  </aside>
+
+  <main id="map"></main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    const map = L.map("map").setView([35.78, -78.9], 7);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 18,
+    }).addTo(map);
+
+    const markerLayer = L.layerGroup().addTo(map);
+
+    async function loadClubs() {
+      const errorEl = document.getElementById("error-msg");
+      errorEl.style.display = "none";
+
+      const params = new URLSearchParams();
+      const category = document.getElementById("category").value;
+      const subCategory = document.getElementById("sub_category").value;
+      const q = document.getElementById("search").value.trim();
+      const location = document.getElementById("location").value.trim();
+      const radius = document.getElementById("radius").value;
+
+      if (category !== "all") params.set("category", category);
+      if (subCategory !== "all") params.set("sub_category", subCategory);
+      if (q) params.set("q", q);
+      if (location) {
+        params.set("location", location);
+        if (radius) params.set("radius_miles", radius);
+      }
+
+      const res = await fetch(`/api/clubs?${params.toString()}`);
+      const data = await res.json();
+      if (!res.ok) {
+        errorEl.textContent = data.detail || "Search failed.";
+        errorEl.style.display = "block";
+        return;
+      }
+
+      markerLayer.clearLayers();
+      const listEl = document.getElementById("club-list");
+      listEl.innerHTML = "";
+      document.getElementById("count-badge").textContent = `${data.count} location(s) found`;
+
+      const bounds = [];
+      data.clubs.forEach((club) => {
+        const color = club.category === "ncaa" ? "#2563eb" : "#16a34a";
+        const marker = L.circleMarker([club.latitude, club.longitude], {
+          radius: 8,
+          fillColor: color,
+          color: "#ffffff",
+          weight: 2,
+          fillOpacity: 0.9,
+        }).addTo(markerLayer);
+
+        const distLine = club.distance_miles !== undefined ? `<br><b>Distance:</b> ${club.distance_miles} mi` : "";
+        const extraLine = club.teams
+          ? `<br><b>Teams:</b> ${club.teams}`
+          : club.contact
+          ? `<br><b>Contact:</b> ${club.contact}`
+          : "";
+
+        marker.bindPopup(
+          `<strong>${club.name}</strong><br>${club.sub_category}<br>${club.address}${extraLine}${distLine}`
+        );
+        bounds.push([club.latitude, club.longitude]);
+
+        const card = document.createElement("div");
+        card.className = "club-card";
+        card.innerHTML = `
+          <div class="club-title">${club.name}</div>
+          <div class="club-meta">${club.address || "Address unavailable"}${
+            club.distance_miles !== undefined ? ` • ${club.distance_miles} mi` : ""
+          }</div>
+          <span class="pill ${club.category}">${club.sub_category}</span>
+        `;
+        card.onclick = () => {
+          map.setView([club.latitude, club.longitude], 12);
+          marker.openPopup();
+        };
+        listEl.appendChild(card);
+      });
+
+      if (bounds.length > 0) {
+        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 11 });
+      }
+    }
+
+    document.getElementById("apply-btn").addEventListener("click", loadClubs);
+    document.getElementById("reset-btn").addEventListener("click", () => {
+      document.getElementById("category").value = "all";
+      document.getElementById("sub_category").value = "all";
+      document.getElementById("search").value = "";
+      document.getElementById("location").value = "";
+      document.getElementById("radius").value = "50";
+      loadClubs();
+    });
+
+    loadClubs();
+  </script>
+</body>
+</html>
