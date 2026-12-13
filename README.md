@@ -2,6 +2,8 @@
 
 Full-stack geospatial web application and REST API unifying **NCAA collegiate fencing programs (Divisions 1–3)** and **North Carolina fencing clubs** into a single searchable SQLite-backed directory with Haversine proximity search and Docker support.
 
+![Fencing Club & NCAA Program Finder Demo](docs/app_demo.jpg)
+
 ## Architecture & Tech Stack
 - **Backend:** Python 3.11, FastAPI, Uvicorn, SQLite (`sqlite3` with parameterized SQL queries & composite indexing)
 - **Geospatial Search:** Pure-Python Haversine great-circle distance calculation + coordinate validation & edge-case filtering
