@@ -36,7 +36,6 @@ docker run -p 8000:8000 fencing-club-finder
 python -m unittest discover -s tests
 ```
 
-## Free Deployment (Render / Railway)
-1. Push this folder to a public GitHub repository.
-2. Connect the repo to **Render** (Web Service → Docker runtime) or **Railway**.
-3. Copy your live HTTPS URL onto your resume next to the GitHub link.
+## Deployment
+This repository includes a production `Dockerfile` ready for one-click container deployment on Render, Railway, or Fly.io.
+
